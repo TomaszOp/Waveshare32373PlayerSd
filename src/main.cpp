@@ -5,6 +5,7 @@
 // - zapis ustawien (glosnosc, katalog) w NVS i przywracanie przy starcie
 // - programowe wykrywanie wlozenia/wyjecia karty (plytka nie ma pinu detekcji)
 // - tryb pendrive: karta SD udostepniona komputerowi przez USB (MSC), na wylacznosc
+// - pelna obsluga przyciskami BOOT i PWR (nawigacja po liscie i panelu, glosnosc, wylaczanie)
 // Sterowniki ekranu, dotyku, TCA9554 i kodeka ES8311 pochodza z przykladow Waveshare.
 
 #include <Arduino.h>
@@ -101,6 +102,11 @@ static USBMSC msc;                          // globalny obiekt -> interfejs MSC 
 static volatile bool usbMode = false;
 static volatile bool usbExitReq = false;    // komputer wysunal dysk (wolane z watku TinyUSB)
 static lv_obj_t *usbOverlay = NULL;
+static lv_obj_t *usbExitBtn = NULL;         // "Zakoncz" - jedyny cel nawigacji przyciskami w trybie USB
+static lv_obj_t *hlObj = NULL;              // element podswietlony przez nawigacje przyciskami
+static bool volEdit = false;                // edycja glosnosci przyciskami
+static void navStyle(lv_obj_t *o);
+static void navHighlight();
 static lv_obj_t *usbStats = NULL;           // licznik przeslanych danych na nakladce
 
 // W trybie USB karta jest obslugiwana bezposrednio sterownikiem sdmmc (bez FATFS): wiele sektorow
@@ -123,6 +129,16 @@ static lv_obj_t *lblPath, *list, *lblNow, *lblInfo, *lblPlayIcon, *lblVol, *volS
 static portMUX_TYPE statusMux = portMUX_INITIALIZER_UNLOCKED;
 static char statusText[160] = "Wybierz plik";
 static volatile bool statusDirty = true;
+static char playingPath[256] = "";          // pelna sciezka odtwarzanego pliku ("" = nic nie gra)
+static volatile bool playingDirty = false;
+
+static void setPlayingPath(const char *p)
+{
+  portENTER_CRITICAL(&statusMux);
+  strlcpy(playingPath, p, sizeof(playingPath));
+  playingDirty = true;
+  portEXIT_CRITICAL(&statusMux);
+}
 
 // =====================================================================
 // Wyjscie audio
@@ -206,6 +222,7 @@ static bool wavOpen = false;
 
 static void decoderClose()
 {
+  setPlayingPath("");
   if (curFmt == FMT_MP3) mp3.end();
   if (curFmt == FMT_AAC) aac.end();
   if (flac) { drflac_close(flac); flac = NULL; }
@@ -387,6 +404,7 @@ static void audioTask(void *arg)
         playIndex = target;
         if (decoderOpen(playlist[playIndex])) {
           playing = true; paused = false;
+          setPlayingPath(playlist[playIndex].c_str());
           Serial.printf("Odtwarzam: %s\n", playlist[playIndex].c_str());
           uiSetNowPlaying(displayName(baseName(playlist[playIndex])));
         } else {
@@ -422,6 +440,9 @@ static void audioTask(void *arg)
 // =====================================================================
 static void showDir(const String &path);
 static void showNoCard();
+static void navListReset();
+static void markPlaying();
+static lv_style_t stFocus, stEdit, stListFocus, stPlaying;   // style nawigacji przyciskami
 
 static bool dirExists(const String &path)
 {
@@ -549,7 +570,13 @@ static void showDir(const String &path)
     lv_obj_t *child = lv_obj_get_child(list, i);
     lv_obj_t *lbl = lv_obj_get_child(child, 1);
     if (lbl && lv_obj_check_type(lbl, &lv_label_class)) lv_label_set_long_mode(lbl, LV_LABEL_LONG_SCROLL_CIRCULAR);
+    if (lv_obj_has_flag(child, LV_OBJ_FLAG_CLICKABLE)) {
+      lv_obj_add_style(child, &stPlaying, LV_STATE_USER_3);
+      lv_obj_add_style(child, &stListFocus, LV_STATE_USER_1);   // zaznaczenie ma pierwszenstwo
+    }
   }
+  markPlaying();
+  navListReset();
 }
 
 static void showNoCard()
@@ -559,6 +586,7 @@ static void showNoCard()
   lv_label_set_text(lblPath, "Brak karty SD");
   lv_obj_clean(list);
   lv_list_add_text(list, "Włóż kartę SD (FAT32)");
+  navListReset();
 }
 
 static String joinPath(const String &dir, const String &name)
@@ -757,6 +785,10 @@ static void usbEnter()
   lv_label_set_text(bl, LV_SYMBOL_CLOSE " Zakończ");
   lv_obj_center(bl);
   lv_obj_add_event_cb(b, usbExitClicked, LV_EVENT_CLICKED, NULL);
+  navStyle(b);
+  usbExitBtn = b;
+  volEdit = false;
+  navHighlight();
 }
 
 static void usbExit()
@@ -775,9 +807,12 @@ static void usbExit()
   sdUnlock();
   Serial.printf("Koniec trybu USB, karta %s\n", sdPresent ? "OK" : "BRAK");
   if (usbOverlay) { lv_obj_del(usbOverlay); usbOverlay = NULL; usbStats = NULL; }
+  usbExitBtn = NULL;
+  hlObj = NULL;
   lv_obj_clear_flag(lv_scr_act(), LV_OBJ_FLAG_HIDDEN);
   uiSetNowPlaying(sdPresent ? "Wybierz plik" : "Brak karty SD");
   showDir(dir);
+  navHighlight();   // przywroc podswietlenie w aktywnej strefie (lista albo panel)
 }
 
 static void usbClicked(lv_event_t *e) { usbEnter(); }
@@ -785,6 +820,7 @@ static void usbClicked(lv_event_t *e) { usbEnter(); }
 // odswiezanie czasu, formatu i tekstu "teraz grane" (timer LVGL, dziala pod blokada)
 static void infoTimer(lv_timer_t *t)
 {
+  if (playingDirty && !usbMode) markPlaying();
   if (usbExitReq) usbExit();
   if (usbMode) {
     // co 2 s: ilosc danych i predkosc (Serial + ekran)
@@ -827,6 +863,312 @@ static void infoTimer(lv_timer_t *t)
     lv_label_set_text_fmt(lblInfo, "%s  %u:%02u  %u Hz", fmtName(curFmt), (unsigned)(s / 60), (unsigned)(s % 60), (unsigned)curRate);
 }
 
+// zaznacz na liscie odtwarzany plik (wolane w watku LVGL)
+static void markPlaying()
+{
+  char path[sizeof(playingPath)];
+  portENTER_CRITICAL(&statusMux);
+  strlcpy(path, playingPath, sizeof(path));
+  playingDirty = false;
+  portEXIT_CRITICAL(&statusMux);
+  // kolejnosc dzieci listy: [".."], katalogi, pliki
+  int off = (currentDir != "/" && sdPresent ? 1 : 0) + dirEntries.size();
+  uint32_t cnt = lv_obj_get_child_cnt(list);
+  for (size_t k = 0; k < fileEntries.size(); k++) {
+    if (off + k >= cnt) break;
+    lv_obj_t *c = lv_obj_get_child(list, off + k);
+    if (path[0] && joinPath(currentDir, fileEntries[k]) == path) lv_obj_add_state(c, LV_STATE_USER_3);
+    else lv_obj_clear_state(c, LV_STATE_USER_3);
+  }
+}
+
+// =====================================================================
+// Przyciski fizyczne: BOOT (GPIO0) i PWR (GPIO16), oba aktywne stanem niskim
+// =====================================================================
+// Watek btnTask co 5 ms rozpoznaje klik / dwuklik / przytrzymanie i wysyla zdarzenia do kolejki.
+// Kolejke obsluguje timer LVGL (navTimer) - wszystkie zmiany UI ida wiec w watku LVGL.
+// Nawigacja jest wlasna (bez lv_group): dwie strefy - LISTA i PANEL - z wlasnym podswietleniem,
+// dotyk dziala rownolegle bez zmian.
+#define BTN_BOOT_PIN GPIO_NUM_0
+#define BTN_PWR_PIN  EXAMPLE_PIN_NUM_SYS_OUT    // GPIO16
+
+enum BtnEvt : uint8_t { BOOT_CLICK, BOOT_DOUBLE, BOOT_LONG, PWR_CLICK, PWR_DOUBLE, PWR_LONG, PWR_VERYLONG };
+static QueueHandle_t btnQueue;
+
+struct BtnState {
+  gpio_num_t pin;
+  uint32_t longMs;          // przytrzymanie
+  uint32_t veryLongMs;      // 0 = brak
+  bool stable = false;      // stan po eliminacji drgan (true = wcisniety)
+  bool raw = false;
+  uint32_t rawSince = 0;
+  uint32_t pressedAt = 0;
+  bool longSent = false;
+  uint8_t clicks = 0;
+  uint32_t releasedAt = 0;
+  BtnEvt evClick, evDouble, evLong, evVeryLong;
+};
+
+static const uint32_t DEBOUNCE_MS = 20, DOUBLE_MS = 300;
+
+static void btnSend(BtnEvt e) { xQueueSend(btnQueue, &e, 0); }
+
+static void btnPoll(BtnState &b, uint32_t now)
+{
+  bool r = gpio_get_level(b.pin) == 0;
+  if (r != b.raw) { b.raw = r; b.rawSince = now; }
+  if (r != b.stable && now - b.rawSince >= DEBOUNCE_MS) {
+    b.stable = r;
+    if (r) {                              // wcisniecie
+      b.pressedAt = now;
+      b.longSent = false;
+    } else {                              // puszczenie
+      uint32_t d = now - b.pressedAt;
+      if (b.longSent) {
+        b.clicks = 0;
+      } else if (b.veryLongMs && d >= b.longMs) {
+        btnSend(b.evLong);                // PWR: dlugie (1-3 s) liczone przy puszczeniu
+        b.clicks = 0;
+      } else {
+        b.clicks++;
+        b.releasedAt = now;
+        if (b.clicks >= 2) { btnSend(b.evDouble); b.clicks = 0; }
+      }
+    }
+  }
+  if (b.stable && !b.longSent) {
+    uint32_t d = now - b.pressedAt;
+    if (b.veryLongMs) {
+      if (d >= b.veryLongMs) { btnSend(b.evVeryLong); b.longSent = true; b.clicks = 0; }
+    } else if (d >= b.longMs) {
+      btnSend(b.evLong); b.longSent = true; b.clicks = 0;   // BOOT: od razu po przekroczeniu czasu
+    }
+  }
+  if (!b.stable && b.clicks == 1 && now - b.releasedAt > DOUBLE_MS) {
+    btnSend(b.evClick);
+    b.clicks = 0;
+  }
+}
+
+static void btnTask(void *arg)
+{
+  static BtnState boot, pwr;
+  boot.pin = BTN_BOOT_PIN; boot.longMs = 700; boot.veryLongMs = 0;
+  boot.evClick = BOOT_CLICK; boot.evDouble = BOOT_DOUBLE; boot.evLong = BOOT_LONG; boot.evVeryLong = BOOT_LONG;
+  pwr.pin = BTN_PWR_PIN; pwr.longMs = 1000; pwr.veryLongMs = 3000;
+  pwr.evClick = PWR_CLICK; pwr.evDouble = PWR_DOUBLE; pwr.evLong = PWR_LONG; pwr.evVeryLong = PWR_VERYLONG;
+  // przycisk trzymany przy starcie (np. PWR wlaczajacy zasilanie) nie generuje zdarzen
+  boot.stable = boot.raw = gpio_get_level(boot.pin) == 0;
+  pwr.stable = pwr.raw = gpio_get_level(pwr.pin) == 0;
+  boot.longSent = boot.stable;
+  pwr.longSent = pwr.stable;
+  for (;;) {
+    uint32_t now = millis();
+    btnPoll(boot, now);
+    btnPoll(pwr, now);
+    vTaskDelay(pdMS_TO_TICKS(5));
+  }
+}
+
+// ---- nawigacja ----
+enum Zone { ZONE_LIST, ZONE_PANEL };
+static Zone zone = ZONE_LIST;
+static int listIdx = 0;                     // indeks wsrod klikalnych elementow listy
+static int panelIdx = 1;                    // domyslnie play/pauza
+static std::vector<lv_obj_t *> panelObjs;   // prev, play, stop, next, zapisz, suwak, USB
+
+static void navStylesInit()
+{
+  lv_style_init(&stFocus);
+  lv_style_set_outline_width(&stFocus, 3);
+  lv_style_set_outline_color(&stFocus, lv_color_hex(0xFFD000));
+  lv_style_set_outline_pad(&stFocus, 1);
+  lv_style_set_bg_color(&stFocus, lv_color_hex(0x3A4A5E));
+  lv_style_set_bg_opa(&stFocus, LV_OPA_COVER);
+  // pozycja listy: ten sam wyglad co wiersz nacisniety dotykiem w motywie domyslnym LVGL
+  // (lv_theme_default: styles->pressed = filtr przyciemniajacy 35/255 + list_item_grow = PAD_DEF)
+  static lv_color_filter_dsc_t darkFilter;
+  lv_color_filter_dsc_init(&darkFilter, [](const lv_color_filter_dsc_t *f, lv_color_t c, lv_opa_t opa) {
+    return lv_color_darken(c, opa);
+  });
+  lv_style_init(&stListFocus);
+  lv_style_set_color_filter_dsc(&stListFocus, &darkFilter);
+  lv_style_set_color_filter_opa(&stListFocus, 35);
+  lv_style_set_transform_width(&stListFocus, lv_disp_dpx(NULL, 20));   // PAD_DEF dla ekranu 640 px
+  // odtwarzany plik na liscie: zielony tekst (inny niz zaznaczenie)
+  lv_style_init(&stPlaying);
+  lv_style_set_text_color(&stPlaying, lv_color_hex(0x00A040));
+  lv_style_init(&stEdit);
+  lv_style_set_outline_width(&stEdit, 3);
+  lv_style_set_outline_color(&stEdit, lv_color_hex(0x40E040));
+  lv_style_set_outline_pad(&stEdit, 2);
+}
+
+static void navStyle(lv_obj_t *o)
+{
+  lv_obj_add_style(o, &stFocus, LV_STATE_USER_1);
+  lv_obj_add_style(o, &stEdit, LV_STATE_USER_2);
+}
+
+// klikalne elementy listy (pomija napisy typu "Brak karty")
+static std::vector<lv_obj_t *> listItems()
+{
+  std::vector<lv_obj_t *> v;
+  uint32_t cnt = lv_obj_get_child_cnt(list);
+  for (uint32_t i = 0; i < cnt; i++) {
+    lv_obj_t *c = lv_obj_get_child(list, i);
+    if (lv_obj_has_flag(c, LV_OBJ_FLAG_CLICKABLE)) v.push_back(c);
+  }
+  return v;
+}
+
+static lv_obj_t *navCurrent()
+{
+  if (usbMode) return usbExitBtn;
+  if (zone == ZONE_PANEL) return panelObjs.empty() ? NULL : panelObjs[panelIdx];
+  auto v = listItems();
+  if (v.empty()) return NULL;
+  listIdx = constrain(listIdx, 0, (int)v.size() - 1);
+  return v[listIdx];
+}
+
+static void navHighlight()
+{
+  if (hlObj && lv_obj_is_valid(hlObj)) lv_obj_clear_state(hlObj, LV_STATE_USER_1 | LV_STATE_USER_2);
+  hlObj = navCurrent();
+  if (!hlObj) return;
+  lv_obj_add_state(hlObj, volEdit ? LV_STATE_USER_2 : LV_STATE_USER_1);
+  if (zone == ZONE_LIST && !usbMode) lv_obj_scroll_to_view(hlObj, LV_ANIM_ON);
+}
+
+// wolane po kazdej zmianie zawartosci listy (showDir / showNoCard)
+static void navListReset()
+{
+  hlObj = NULL;                 // stare elementy listy juz nie istnieja
+  listIdx = 0;
+  if (zone == ZONE_LIST) navHighlight();
+}
+
+static void navMove(int d)
+{
+  if (usbMode) return;
+  if (zone == ZONE_PANEL) {
+    int n = panelObjs.size();
+    panelIdx = (panelIdx + d + n) % n;
+  } else {
+    int n = listItems().size();
+    if (n) listIdx = (listIdx + d + n) % n;
+  }
+  navHighlight();
+}
+
+static void volStep(int d)
+{
+  int v = constrain(lv_slider_get_value(volSlider) + d, 0, 100);
+  lv_slider_set_value(volSlider, v, LV_ANIM_OFF);
+  lv_event_send(volSlider, LV_EVENT_VALUE_CHANGED, NULL);   // volChanged: kodek + opis
+}
+
+static void navEnter()
+{
+  lv_obj_t *o = navCurrent();
+  if (!o) return;
+  if (o == volSlider) {
+    volEdit = !volEdit;         // ENTER na suwaku wlacza / konczy edycje
+    navHighlight();
+    return;
+  }
+  lv_event_send(o, LV_EVENT_CLICKED, NULL);   // jak dotkniecie (moze przebudowac liste)
+}
+
+static void powerOff()
+{
+  showToast(LV_SYMBOL_POWER " Wyłączanie...");
+  lv_refr_now(NULL);
+  pendingCmd = CMD_STOP;
+  vTaskDelay(pdMS_TO_TICKS(800));
+  Serial.println("Wylaczanie (SYS_EN = 0)");
+  // jak w firmware Waveshare: zdjecie SYS_EN odcina zasilanie z akumulatora
+  esp_io_expander_set_level(io_expander, EXAMPLE_EXIO_PIN_SYS_EN, 0);
+  vTaskDelay(pdMS_TO_TICKS(1500));
+  // nadal dzialamy -> zasilanie z USB, wylaczenie niemozliwe
+  esp_io_expander_set_level(io_expander, EXAMPLE_EXIO_PIN_SYS_EN, 1);
+  showToast(LV_SYMBOL_USB " Zasilanie z USB - nie można wyłączyć");
+}
+
+// Dwa okna: LISTA plikow i KONTROLKI (panel). Przypisanie przyciskow:
+//   BOOT klik     - nastepna pozycja / kontrolka (w edycji glosnosci: +5)
+//   PWR  klik     - poprzednia pozycja / kontrolka (w edycji glosnosci: -5)
+//   BOOT dwuklik  - przelaczenie okna LISTA <-> KONTROLKI
+//   PWR  dwuklik  - skok na gore listy (w oknie kontrolek: pierwsza kontrolka)
+//   BOOT dlugie   - LISTA: gra -> stop, nie gra -> odtworz plik / wejdz do katalogu
+//                   KONTROLKI: nacisniecie kontrolki; na suwaku wejscie/wyjscie z edycji
+//   PWR  dlugie   - gra -> stop, nie gra -> odtworz plik / wejdz do katalogu (pozycja z listy)
+//   PWR  > 3 s    - wylaczenie (przy zasilaniu z akumulatora)
+static void navStartOrStop()
+{
+  if (playing) { pendingCmd = CMD_STOP; return; }
+  // pozycja zaznaczona na liscie - niezaleznie od aktywnego okna
+  auto v = listItems();
+  if (v.empty()) return;
+  listIdx = constrain(listIdx, 0, (int)v.size() - 1);
+  lv_event_send(v[listIdx], LV_EVENT_CLICKED, NULL);   // katalog: wejscie, plik: odtwarzanie
+}
+
+static void navTop()
+{
+  if (zone == ZONE_PANEL) panelIdx = 0;
+  else listIdx = 0;
+  navHighlight();
+}
+
+static void navTimer(lv_timer_t *t)
+{
+  BtnEvt e;
+  if (!btnQueue) return;
+  while (xQueueReceive(btnQueue, &e, 0) == pdTRUE) {
+    if (usbMode) {                            // w trybie USB tylko "Zakoncz"
+      if (e == BOOT_LONG || e == PWR_LONG) navEnter();
+      else navHighlight();
+      continue;
+    }
+    if (volEdit) {
+      switch (e) {
+        case BOOT_CLICK: volStep(+5); continue;
+        case PWR_CLICK:  volStep(-5); continue;
+        case BOOT_LONG:  volEdit = false; navHighlight(); continue;   // wyjscie z edycji
+        default: volEdit = false; navHighlight(); break;               // inne: koniec edycji i normalna akcja
+      }
+    }
+    switch (e) {
+      case BOOT_CLICK:  navMove(+1); break;
+      case PWR_CLICK:   navMove(-1); break;
+      case BOOT_DOUBLE:
+        zone = zone == ZONE_LIST ? ZONE_PANEL : ZONE_LIST;
+        showToast(zone == ZONE_LIST ? LV_SYMBOL_LIST " Lista" : LV_SYMBOL_SETTINGS " Kontrolki");
+        navHighlight();
+        break;
+      case PWR_DOUBLE:  navTop(); break;
+      case BOOT_LONG:
+        if (zone == ZONE_LIST) navStartOrStop();
+        else navEnter();                      // kontrolka albo edycja suwaka
+        break;
+      case PWR_LONG:    navStartOrStop(); break;
+      case PWR_VERYLONG: powerOff(); break;
+    }
+  }
+}
+
+static void buttonsInit()
+{
+  gpio_config_t io = {};
+  io.pin_bit_mask = (1ULL << BTN_BOOT_PIN) | (1ULL << BTN_PWR_PIN);
+  io.mode = GPIO_MODE_INPUT;
+  io.pull_up_en = GPIO_PULLUP_ENABLE;
+  gpio_config(&io);
+  xTaskCreatePinnedToCore(btnTask, "buttons", 3 * 1024, NULL, 3, NULL, 1);
+}
+
 static lv_obj_t *makeBtn(lv_obj_t *parent, const char *sym, Cmd cmd, lv_obj_t **lblOut = nullptr)
 {
   lv_obj_t *b = lv_btn_create(parent);
@@ -837,6 +1179,8 @@ static lv_obj_t *makeBtn(lv_obj_t *parent, const char *sym, Cmd cmd, lv_obj_t **
   lv_obj_center(l);
   lv_obj_add_event_cb(b, ctrlClicked, LV_EVENT_CLICKED, (void *)(intptr_t)cmd);
   if (lblOut) *lblOut = l;
+  navStyle(b);
+  panelObjs.push_back(b);
   return b;
 }
 
@@ -909,6 +1253,8 @@ static void buildUi()
   lv_label_set_text(ls, LV_SYMBOL_SAVE);
   lv_obj_center(ls);
   lv_obj_add_event_cb(bs, saveClicked, LV_EVENT_CLICKED, NULL);
+  navStyle(bs);
+  panelObjs.push_back(bs);
 
   lv_obj_t *volRow = lv_obj_create(right);
   lv_obj_remove_style_all(volRow);
@@ -929,6 +1275,8 @@ static void buildUi()
   lv_slider_set_range(volSlider, 0, 100);
   lv_slider_set_value(volSlider, volume, LV_ANIM_OFF);
   lv_obj_add_event_cb(volSlider, volChanged, LV_EVENT_VALUE_CHANGED, NULL);
+  navStyle(volSlider);
+  panelObjs.push_back(volSlider);
 
   // pusty element rozpychajacy: przycisk USB zostaje przy prawej krawedzi
   lv_obj_t *spacer = lv_obj_create(volRow);
@@ -944,8 +1292,11 @@ static void buildUi()
   lv_label_set_text(lu, LV_SYMBOL_USB);
   lv_obj_center(lu);
   lv_obj_add_event_cb(bu, usbClicked, LV_EVENT_CLICKED, NULL);
+  navStyle(bu);
+  panelObjs.push_back(bu);
 
   lv_timer_create(infoTimer, 250, NULL);
+  lv_timer_create(navTimer, 20, NULL);
 }
 
 // =====================================================================
@@ -978,6 +1329,8 @@ void setup()
   Serial.begin(115200);
   plMutex = xSemaphoreCreateMutex();
   sdMutex = xSemaphoreCreateMutex();
+  // kolejka przyciskow musi istniec, zanim timer LVGL (navTimer) zacznie ja czytac
+  btnQueue = xQueueCreate(16, sizeof(BtnEvt));
 
   // pendrive: interfejs MSC jest w deskryptorze od startu, ale bez nosnika, dopoki nie wlaczymy trybu USB
   msc.vendorID("ESP32");
@@ -1012,10 +1365,12 @@ void setup()
   Serial.printf("Karta SD: %s\n", sdPresent ? "OK" : "BRAK");
 
   if (lvgl_lock(-1)) {
+    navStylesInit();
     buildUi();
     showDir(dir);   // przy braku karty pokazuje "Brak karty SD"
     lvgl_unlock();
   }
+  buttonsInit();
 
   // FLAC potrzebuje wiecej stosu niz MP3
   xTaskCreatePinnedToCore(audioTask, "audio", 24 * 1024, NULL, 5, NULL, 1);

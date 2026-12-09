@@ -28,6 +28,7 @@ folder browsing, MP3/AAC/FLAC/WAV, saved settings and a USB flash-drive mode.
   the card is mounted automatically and the list appears.
 - **Polish (and other European, Cyrillic) characters** in file names and the whole UI –
   custom fonts `src/fonts/font_pl_14.c` / `font_pl_16.c`.
+- **Physical buttons** – full control with BOOT and PWR (navigation, volume, power off).
 - **USB flash-drive mode** (purple USB button) – the SD card appears on the computer as a
   removable drive "ESP32 SD Player" (read/write), exclusively owned by the computer.
 
@@ -75,6 +76,28 @@ Landscape screen: path and list on the left, control panel on the right.
 | Slider | volume 0–100 |
 | 💾 (green) | save volume and folder |
 | USB (purple) | flash-drive mode |
+
+#### Physical buttons
+
+Everything available by touch can also be done with the two side buttons, **BOOT** (GPIO0) and
+**PWR** (GPIO16). There are two windows (focus zones): **LIST** (folders and files) and
+**CONTROLS** (⏮ ▶/⏸ ⏹ ⏭ 💾, volume slider, USB). The selected list item looks like a row pressed by touch
+(darker, slightly wider); the selected control has a yellow frame. The file being played is shown in green. The list scrolls
+to the selection automatically. Touch keeps working at the same time.
+
+| Button | LIST | CONTROLS |
+|---|---|---|
+| BOOT click | next item (down) | next control |
+| PWR click | previous item (up) | previous control |
+| BOOT double click | switch to CONTROLS ("Kontrolki") | switch to LIST ("Lista") |
+| PWR double click | jump to the top of the list | jump to the first control |
+| BOOT hold (~0.7 s) | playing → stop; otherwise play file / enter folder | press the control; on the volume slider: enter / leave editing |
+| PWR hold (1–3 s, on release) | playing → stop; otherwise play file / enter folder (list selection) | same |
+| PWR hold > 3 s | power off on battery (SYS_EN off, as in the Waveshare firmware); on USB power a message is shown | same |
+
+Volume editing (green frame on the slider): BOOT click = +5, PWR click = −5, BOOT hold = end of
+editing (a double click also ends it). In USB mode only "Zakończ" is selectable; BOOT hold or
+PWR hold presses it.
 
 #### USB flash-drive mode
 
@@ -137,6 +160,8 @@ Character ranges are set in `TEXT_RANGES` in `tools/gen_font.py`. Add a new font
   it never calls LVGL, the "now playing" text goes through a buffer read by a UI timer.
 - **LVGL task** (core 0) – user interface; a 250 ms timer refreshes status and time.
 - **Card detection task** (core 1, priority 2) – checks / mounts the card every 1 s.
+- **Button task** (core 1, priority 3) – polls BOOT/PWR every 5 ms, sends click / double /
+  long events to a queue processed by an LVGL timer (all UI changes happen in the LVGL task).
 - Every card access is guarded by `sdMutex`. Lock order: `lvgl_lock` first, then `sdMutex`.
 - In USB mode the audio and detection tasks do not touch the card.
 
@@ -187,6 +212,7 @@ katalogów, MP3/AAC/FLAC/WAV, zapis ustawień i tryb pendrive USB.
   zamontowanie i pokazanie listy.
 - **Polskie znaki** (i inne europejskie, cyrylica) w nazwach plików i w całym interfejsie –
   własne czcionki `src/fonts/font_pl_14.c` / `font_pl_16.c`.
+- **Przyciski fizyczne** – pełna obsługa przyciskami BOOT i PWR (nawigacja, głośność, wyłączanie).
 - **Tryb pendrive USB** (fioletowy przycisk USB) – karta SD widoczna w komputerze jako dysk
   wymienny „ESP32 SD Player” (odczyt i zapis), na wyłączność komputera.
 
@@ -234,6 +260,28 @@ Ekran poziomy: po lewej ścieżka i lista, po prawej panel sterowania.
 | Suwak | głośność 0–100 |
 | 💾 (zielony) | zapis głośności i katalogu |
 | USB (fioletowy) | tryb pendrive |
+
+#### Przyciski fizyczne
+
+Wszystko, co da się zrobić dotykiem, można też zrobić dwoma przyciskami na obudowie: **BOOT**
+(GPIO0) i **PWR** (GPIO16). Są dwa okna (strefy fokusu): **LISTA** (katalogi i pliki) i
+**KONTROLKI** (⏮ ▶/⏸ ⏹ ⏭ 💾, suwak głośności, USB). Zaznaczona pozycja listy wygląda jak wiersz
+naciśnięty dotykiem (przyciemniona, lekko poszerzona), zaznaczona kontrolka ma żółtą ramkę. Odtwarzany plik jest wyświetlany na zielono. Lista sama
+przewija się do zaznaczenia. Dotyk działa równolegle.
+
+| Przycisk | LISTA | KONTROLKI |
+|---|---|---|
+| BOOT kliknięcie | następna pozycja (w dół) | następna kontrolka |
+| PWR kliknięcie | poprzednia pozycja (w górę) | poprzednia kontrolka |
+| BOOT dwuklik | przejście do KONTROLEK („Kontrolki”) | przejście do LISTY („Lista”) |
+| PWR dwuklik | skok na górę listy | pierwsza kontrolka |
+| BOOT przytrzymanie (~0,7 s) | gra → stop; nie gra → odtwórz plik / wejdź do katalogu | naciśnięcie kontrolki; na suwaku: wejście / wyjście z edycji |
+| PWR przytrzymanie (1–3 s, przy puszczeniu) | gra → stop; nie gra → odtwórz plik / wejdź do katalogu (zaznaczenie z listy) | tak samo |
+| PWR przytrzymanie > 3 s | wyłączenie przy zasilaniu z akumulatora (SYS_EN, jak w firmware Waveshare); przy zasilaniu z USB tylko komunikat | tak samo |
+
+Edycja głośności (zielona ramka na suwaku): BOOT kliknięcie = +5, PWR kliknięcie = −5, BOOT
+przytrzymanie = koniec edycji (dwuklik też ją kończy). W trybie USB jedynym elementem do wyboru
+jest „Zakończ” – naciska go przytrzymanie BOOT albo PWR.
 
 #### Tryb pendrive USB
 
@@ -296,6 +344,9 @@ do `LV_FONT_CUSTOM_DECLARE` w `include/lv_conf.h`.
   nie wywołuje LVGL, tekst „teraz grane” przekazuje przez bufor odczytywany przez timer UI.
 - **Wątek LVGL** (rdzeń 0) – interfejs; timer co 250 ms odświeża status i czas.
 - **Wątek wykrywania karty** (rdzeń 1, priorytet 2) – co 1 s sprawdza / montuje kartę.
+- **Wątek przycisków** (rdzeń 1, priorytet 3) – co 5 ms odczytuje BOOT/PWR i wysyła zdarzenia
+  (klik / dwuklik / przytrzymanie) do kolejki obsługiwanej przez timer LVGL (wszystkie zmiany
+  UI w wątku LVGL).
 - Każdy dostęp do karty jest chroniony blokadą `sdMutex`. Kolejność blokad: najpierw
   `lvgl_lock`, potem `sdMutex`.
 - W trybie USB wątki audio i wykrywania karty nie dotykają karty.
