@@ -115,22 +115,11 @@ computer would corrupt the FAT file system.
 
 ### Project structure
 
-```
-platformio.ini            configuration (board, PSRAM, TinyUSB, 1200bps touch)
-include/lv_conf.h         LVGL 8 configuration (default font font_pl_14)
-src/main.cpp              player: UI, decoders, SD card, settings, USB mode
-src/lvgl_port.c/.h        AXS15231B display + touch + LVGL (from Waveshare examples, 90° rotation)
-src/i2c_bsp.c/.h          I2C buses (Waveshare)
-src/user_config.h         pins and resolution (Waveshare)
-src/fonts/font_pl_*.c     fonts with Polish characters (generated)
-lib/axs15231b, touch,     drivers from the Waveshare ESP32-S3-Touch-LCD-3.49-V2 repository
-    tca9554, codec_board,
-    esp_codec_dev, lvgl
-lib/dr_libs               dr_flac.h, dr_wav.h
-tools/gen_font.py         LVGL font generator (Pillow, no lv_font_conv needed)
-```
+The program is split into modules: **player** (central), **source** (SD card, USB mode),
+**io** (buttons), **ui** (display + touch), **settings**, **board**, plus `app_config.h`
+(pins and constants) and `app_events` (event queue to the UI). The description of all files,
+module interfaces, dependencies, events and tasks is in [ARCHITEKTURA.md](ARCHITEKTURA.md#english).
 
-The `arduino-libhelix` library (MP3/AAC) is fetched by PlatformIO (`lib_deps`).
 Folders `_old_*` are backups made during development (an earlier project for a different board
 and a firmware dump) – they are not used by the build and can be deleted.
 
@@ -138,8 +127,8 @@ and a firmware dump) – they are not used by the build and can be deleted.
 
 - `src/user_config.h`: `Rotated` – `USER_DISP_ROT_90` (landscape, default) or
   `USER_DISP_ROT_NONO` (portrait, the UI layout is designed for landscape).
-- `src/main.cpp`: `SD_CLK_PIN` / `SD_CMD_PIN` / `SD_D0_PIN`, default `volume` (70),
-  card check period in `sdTask` (1 s), `USB_BUF` (= TinyUSB MSC buffer, 4096).
+- `src/app_config.h`: SD pins, button pins and timings, default volume (70), card check
+  period (1 s), `USB_MSC_BUF` (= TinyUSB MSC buffer, 4096), task stacks and priorities.
 - `include/lv_conf.h`: `LV_FONT_DEFAULT`, `LV_FONT_CUSTOM_DECLARE`.
 
 #### Fonts
@@ -154,16 +143,9 @@ python3 tools/gen_font.py 20 src/fonts/font_pl_20.c
 Character ranges are set in `TEXT_RANGES` in `tools/gen_font.py`. Add a new font to
 `LV_FONT_CUSTOM_DECLARE` in `include/lv_conf.h`.
 
-### Architecture (short)
+### Architecture
 
-- **Audio task** (core 1, priority 5) – handles commands (play/stop/next…) and decoding;
-  it never calls LVGL, the "now playing" text goes through a buffer read by a UI timer.
-- **LVGL task** (core 0) – user interface; a 250 ms timer refreshes status and time.
-- **Card detection task** (core 1, priority 2) – checks / mounts the card every 1 s.
-- **Button task** (core 1, priority 3) – polls BOOT/PWR every 5 ms, sends click / double /
-  long events to a queue processed by an LVGL timer (all UI changes happen in the LVGL task).
-- Every card access is guarded by `sdMutex`. Lock order: `lvgl_lock` first, then `sdMutex`.
-- In USB mode the audio and detection tasks do not touch the card.
+See [ARCHITEKTURA.md](ARCHITEKTURA.md#english).
 
 ### Known limitations
 
@@ -299,22 +281,11 @@ uszkodziłby system plików FAT.
 
 ### Struktura projektu
 
-```
-platformio.ini            konfiguracja (płytka, PSRAM, TinyUSB, 1200bps touch)
-include/lv_conf.h         konfiguracja LVGL 8 (domyślna czcionka font_pl_14)
-src/main.cpp              odtwarzacz: UI, dekodery, karta SD, ustawienia, tryb USB
-src/lvgl_port.c/.h        ekran AXS15231B + dotyk + LVGL (z przykładów Waveshare, obrót 90°)
-src/i2c_bsp.c/.h          magistrale I2C (Waveshare)
-src/user_config.h         piny i rozdzielczość (Waveshare)
-src/fonts/font_pl_*.c     czcionki z polskimi znakami (generowane)
-lib/axs15231b, touch,     sterowniki z repozytorium Waveshare ESP32-S3-Touch-LCD-3.49-V2
-    tca9554, codec_board,
-    esp_codec_dev, lvgl
-lib/dr_libs               dr_flac.h, dr_wav.h
-tools/gen_font.py         generator czcionek LVGL (Pillow, bez lv_font_conv)
-```
+Program jest podzielony na moduły: **player** (centralny), **source** (karta SD, tryb USB),
+**io** (przyciski), **ui** (ekran + dotyk), **settings** (ustawienia), **board** (sprzęt),
+a do tego `app_config.h` (piny i stałe) i `app_events` (kolejka zdarzeń do UI). Opis wszystkich
+plików, interfejsów modułów, zależności, zdarzeń i wątków jest w [ARCHITEKTURA.md](ARCHITEKTURA.md#polski).
 
-Biblioteka `arduino-libhelix` (MP3/AAC) jest pobierana przez PlatformIO (`lib_deps`).
 Katalogi `_old_*` to kopie zapasowe z czasu tworzenia projektu (wcześniejszy projekt dla innej
 płytki i zrzut firmware) – nie biorą udziału w kompilacji i można je usunąć.
 
@@ -322,8 +293,8 @@ płytki i zrzut firmware) – nie biorą udziału w kompilacji i można je usun�
 
 - `src/user_config.h`: `Rotated` – `USER_DISP_ROT_90` (poziomo, domyślnie) albo
   `USER_DISP_ROT_NONO` (pionowo; układ interfejsu jest zaprojektowany na poziom).
-- `src/main.cpp`: `SD_CLK_PIN` / `SD_CMD_PIN` / `SD_D0_PIN`, domyślna `volume` (70),
-  okres sprawdzania karty w `sdTask` (1 s), `USB_BUF` (= bufor TinyUSB MSC, 4096).
+- `src/app_config.h`: piny karty SD, piny i czasy przycisków, domyślna głośność (70), okres
+  sprawdzania karty (1 s), `USB_MSC_BUF` (= bufor TinyUSB MSC, 4096), stosy i priorytety wątków.
 - `include/lv_conf.h`: `LV_FONT_DEFAULT`, `LV_FONT_CUSTOM_DECLARE`.
 
 #### Czcionki
@@ -338,18 +309,9 @@ python3 tools/gen_font.py 20 src/fonts/font_pl_20.c
 Zakresy znaków ustawia się w `TEXT_RANGES` w `tools/gen_font.py`. Nową czcionkę trzeba dodać
 do `LV_FONT_CUSTOM_DECLARE` w `include/lv_conf.h`.
 
-### Architektura (skrót)
+### Architektura
 
-- **Wątek audio** (rdzeń 1, priorytet 5) – obsługa poleceń (play/stop/next…) i dekodowanie;
-  nie wywołuje LVGL, tekst „teraz grane” przekazuje przez bufor odczytywany przez timer UI.
-- **Wątek LVGL** (rdzeń 0) – interfejs; timer co 250 ms odświeża status i czas.
-- **Wątek wykrywania karty** (rdzeń 1, priorytet 2) – co 1 s sprawdza / montuje kartę.
-- **Wątek przycisków** (rdzeń 1, priorytet 3) – co 5 ms odczytuje BOOT/PWR i wysyła zdarzenia
-  (klik / dwuklik / przytrzymanie) do kolejki obsługiwanej przez timer LVGL (wszystkie zmiany
-  UI w wątku LVGL).
-- Każdy dostęp do karty jest chroniony blokadą `sdMutex`. Kolejność blokad: najpierw
-  `lvgl_lock`, potem `sdMutex`.
-- W trybie USB wątki audio i wykrywania karty nie dotykają karty.
+Zobacz [ARCHITEKTURA.md](ARCHITEKTURA.md#polski).
 
 ### Znane ograniczenia
 
