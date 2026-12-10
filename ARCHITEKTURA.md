@@ -9,30 +9,30 @@ Strzałka ciągła = wywołanie funkcji. Strzałka przerywana = zdarzenie przez 
 
 ```mermaid
 flowchart TB
-    main["main.cpp<br/>init only / tylko inicjalizacja"]
+    main["main.cpp<br/>init only"]
 
-    subgraph UI["ui – display + touch / ekran + dotyk"]
-        ui["ui.cpp<br/>screen, list, panel, USB overlay<br/>ekran, lista, panel, nakładka USB"]
-        nav["ui_nav.cpp<br/>button navigation<br/>nawigacja przyciskami"]
-        port["lvgl_port.c<br/>AXS15231B + touch / dotyk"]
+    subgraph UI["ui – display + touch"]
+        ui["ui.cpp<br/>screen, list, panel, USB overlay"]
+        nav["ui_nav.cpp<br/>button navigation"]
+        port["lvgl_port.c<br/>AXS15231B + touch"]
     end
 
-    subgraph PLAYER["player – central module / moduł centralny"]
-        player["player.cpp<br/>audio task, playlist<br/>wątek audio, playlista"]
+    subgraph PLAYER["player – central module"]
+        player["player.cpp<br/>audio task, playlist"]
         decoder["decoder.cpp<br/>MP3 / AAC / FLAC / WAV"]
-        aout["audio_out.cpp<br/>ES8311 codec / kodek"]
+        aout["audio_out.cpp<br/>ES8311 codec"]
     end
 
-    subgraph SOURCE["source – music source / źródło muzyki"]
-        sd["sd_card.cpp<br/>SD card, directories<br/>karta SD, katalogi"]
-        usb["usb_disk.cpp<br/>USB flash-drive mode<br/>tryb pendrive"]
-        media["media_files.cpp<br/>formats, names<br/>formaty, nazwy"]
+    subgraph SOURCE["source – music source"]
+        sd["sd_card.cpp<br/>SD card, folders"]
+        usb["usb_disk.cpp<br/>USB flash-drive mode"]
+        media["media_files.cpp<br/>formats, names"]
     end
 
-    io["io/buttons.cpp<br/>BOOT / PWR buttons<br/>przyciski BOOT / PWR"]
-    settings["settings.cpp<br/>settings in NVS<br/>ustawienia w NVS"]
-    board["board.cpp<br/>I2C, TCA9554, power<br/>I2C, TCA9554, zasilanie"]
-    events(["app_events<br/>event queue / kolejka zdarzeń"])
+    io["io/buttons.cpp<br/>BOOT / PWR buttons"]
+    settings["settings.cpp<br/>settings in NVS"]
+    board["board.cpp<br/>I2C, TCA9554, power"]
+    events(["app_events<br/>event queue"])
 
     main --> UI
     main --> PLAYER
@@ -61,8 +61,8 @@ flowchart TB
     player -.->|EV_PLAYER_*| events
     sd -.->|EV_CARD_*| events
     usb -.->|EV_USB_EJECT| events
-    events -.->|LVGL timer 20 ms / timer LVGL 20 ms| ui
-    sd -.->|callback before unmount / przed odmontowaniem| player
+    events -.->|LVGL timer 20 ms| ui
+    sd -.->|callback before unmount| player
 ```
 
 All modules read constants from `app_config.h` and texts from `lang/strings.h` (left out of the diagram for clarity).
