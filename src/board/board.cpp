@@ -1,3 +1,6 @@
+// Modul board - implementacja (opis w board.h).
+// Board module - implementation (see board.h).
+
 #include "board/board.h"
 #include "i2c_bsp.h"
 #include "app_config.h"
@@ -5,6 +8,8 @@
 
 esp_io_expander_handle_t io_expander = NULL;
 
+// I2C (i2c_bsp), ekspander TCA9554, wyjscia NS_MODE i SYS_EN ustawione na 1.
+// I2C (i2c_bsp), TCA9554 expander, NS_MODE and SYS_EN outputs set to 1.
 void board_init()
 {
   i2c_master_Init();
@@ -16,6 +21,8 @@ void board_init()
   esp_io_expander_set_level(io_expander, EXAMPLE_EXIO_PIN_NS_MODE | EXAMPLE_EXIO_PIN_SYS_EN, 1);
 }
 
+// Ustawia wyjscie SYS_EN ekspandera.
+// Sets the SYS_EN output of the expander.
 void board_setPowerHold(bool on)
 {
   // jak w firmware Waveshare: zdjecie SYS_EN odcina zasilanie z akumulatora

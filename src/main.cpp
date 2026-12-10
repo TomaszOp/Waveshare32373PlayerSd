@@ -6,15 +6,32 @@
 // - programowe wykrywanie wlozenia/wyjecia karty (plytka nie ma pinu detekcji)
 // - tryb pendrive: karta SD udostepniona komputerowi przez USB (MSC), na wylacznosc
 // - pelna obsluga przyciskami BOOT i PWR (nawigacja po liscie i panelu, glosnosc, wylaczanie)
+// - wersja jezykowa PL / EN wybierana przy kompilacji (lang/strings.h)
+// Ten plik zawiera tylko kolejnosc inicjalizacji modulow. Opis modulow: ARCHITEKTURA.md.
 //
-// Moduly (src/):
-//   app_config.h   piny i stale            app_events.*   kolejka zdarzen do UI
-//   board/         I2C, TCA9554, zasilanie  settings/      ustawienia w NVS
-//   player/        odtwarzacz (centralny): watek audio, dekodery, kodek
-//   source/        karta SD, listowanie katalogow, tryb pendrive USB
-//   io/            przyciski BOOT i PWR
-//   ui/            ekran i dotyk (LVGL), nawigacja przyciskami
+// SD card audio player for the Waveshare ESP32-S3-Touch-LCD-3.49 (V2, SKU 32373)
+// - landscape 640x172 screen: folder/file list on the left, controls on the right
+// - formats: MP3 and AAC (Helix decoder), FLAC and WAV (dr_flac / dr_wav)
+// - pause, stop, previous/next, volume, playback time
+// - settings (volume, folder) saved in NVS and restored at start
+// - software detection of card insert/remove (the board has no detect pin)
+// - flash-drive mode: the SD card shared with a computer over USB (MSC), exclusively
+// - full control with the BOOT and PWR buttons (list and panel navigation, volume, power off)
+// - PL / EN language chosen at build time (lang/strings.h)
+// This file only holds the module init order. Module description: ARCHITEKTURA.md.
+//
+// Moduly / Modules (src/):
+//   app_config.h   piny i stale / pins and constants
+//   app_events.*   kolejka zdarzen do UI / event queue to the UI
+//   lang/          napisy PL/EN / PL/EN texts
+//   board/         I2C, TCA9554, zasilanie / power
+//   settings/      ustawienia w NVS / settings in NVS
+//   player/        odtwarzacz (centralny) / player (central): audio task, decoders, codec
+//   source/        karta SD, katalogi, tryb USB / SD card, folders, USB mode
+//   io/            przyciski BOOT i PWR / BOOT and PWR buttons
+//   ui/            ekran i dotyk (LVGL), nawigacja / display and touch (LVGL), navigation
 // Sterowniki ekranu, dotyku, TCA9554 i kodeka ES8311 pochodza z przykladow Waveshare.
+// Display, touch, TCA9554 and ES8311 codec drivers come from the Waveshare examples.
 
 #include <Arduino.h>
 #include "app_events.h"
@@ -27,6 +44,8 @@
 #include "ui/ui.h"
 #include "lvgl_port.h"
 
+// Start programu: inicjalizacja modulow w kolejnosci zaleznosci, na koncu start watkow.
+// Program start: module init in dependency order, the tasks are started last.
 void setup()
 {
   Serial.begin(115200);
@@ -48,6 +67,8 @@ void setup()
   source_startDetect();
 }
 
+// Petla Arduino nie jest uzywana - cala praca dzieje sie w watkach FreeRTOS i LVGL.
+// The Arduino loop is not used - all work happens in FreeRTOS and LVGL tasks.
 void loop()
 {
   vTaskDelay(pdMS_TO_TICKS(1000));

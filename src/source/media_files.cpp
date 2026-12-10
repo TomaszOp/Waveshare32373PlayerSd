@@ -1,5 +1,10 @@
+// Modul source / media_files - implementacja (opis w media_files.h).
+// source module / media_files - implementation (see media_files.h).
+
 #include "source/media_files.h"
 
+// Porownuje rozszerzenie (male litery) z obslugiwanymi formatami.
+// Compares the extension (lower case) with the supported formats.
 MediaFormat media_formatOf(const String &name)
 {
   String l = name; l.toLowerCase();
@@ -10,6 +15,8 @@ MediaFormat media_formatOf(const String &name)
   return MEDIA_NONE;
 }
 
+// Zamienia format na nazwe.
+// Turns a format into its name.
 const char *media_formatName(MediaFormat f)
 {
   switch (f) {
@@ -21,23 +28,31 @@ const char *media_formatName(MediaFormat f)
   }
 }
 
+// Zwraca czesc po ostatnim "/".
+// Returns the part after the last "/".
 String media_baseName(const String &p)
 {
   int i = p.lastIndexOf('/');
   return i >= 0 ? p.substring(i + 1) : p;
 }
 
+// Laczy katalog i nazwe bez podwojnego "/".
+// Joins a folder and a name without a double "/".
 String media_joinPath(const String &dir, const String &name)
 {
   return dir == "/" ? "/" + name : dir + "/" + name;
 }
 
+// Obcina ostatni element sciezki.
+// Cuts off the last path element.
 String media_parentDir(const String &path)
 {
   int i = path.lastIndexOf('/');
   return i <= 0 ? String("/") : path.substring(0, i);
 }
 
+// Tablica CP850 -> Unicode dla bajtow 0x80..0xFF.
+// CP850 -> Unicode table for bytes 0x80..0xFF.
 static const uint16_t cp850[128] = {
   0x00C7, 0x00FC, 0x00E9, 0x00E2, 0x00E4, 0x00E0, 0x00E5, 0x00E7,
   0x00EA, 0x00EB, 0x00E8, 0x00EF, 0x00EE, 0x00EC, 0x00C4, 0x00C5,
@@ -57,6 +72,8 @@ static const uint16_t cp850[128] = {
   0x00B0, 0x00A8, 0x00B7, 0x00B9, 0x00B3, 0x00B2, 0x25A0, 0x00A0
 };
 
+// true = tekst jest poprawnym UTF-8.
+// true = the text is valid UTF-8.
 static bool isUtf8(const String &s)
 {
   const uint8_t *p = (const uint8_t *)s.c_str();
@@ -72,6 +89,8 @@ static bool isUtf8(const String &s)
   return true;
 }
 
+// Zwraca nazwe bez zmian (UTF-8) albo przeliczona z CP850 do UTF-8.
+// Returns the name unchanged (UTF-8) or converted from CP850 to UTF-8.
 String media_displayName(const String &s)
 {
   if (isUtf8(s)) return s;

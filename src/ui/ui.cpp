@@ -1,3 +1,6 @@
+// Modul ui - ekran: budowa, lista plikow, panel, nakladka USB i obsluga zdarzen (opis w ui.h).
+// ui module - screen: layout, file list, panel, USB overlay and event handling (see ui.h).
+
 #include <Arduino.h>
 #include <vector>
 #include "ui/ui.h"
@@ -9,6 +12,7 @@
 #include "settings/settings.h"
 #include "app_config.h"
 #include "app_events.h"
+#include "lang/strings.h"
 
 lv_obj_t *ui_list = NULL;
 lv_obj_t *ui_volSlider = NULL;
@@ -28,18 +32,24 @@ static lv_obj_t *usbExitBtn = NULL;
 static lv_obj_t *usbStats = NULL;
 static lv_timer_t *usbStatsTimer = NULL;
 
+// Stan nakladki USB (dla nawigacji).
+// USB overlay state (for navigation).
 bool ui_usbScreen() { return usbOverlay != NULL; }
 lv_obj_t *ui_usbExitButton() { return usbExitBtn; }
 
 // =====================================================================
-// Komunikat (toast)
+// Komunikat (toast) / Message (toast)
 // =====================================================================
+// Timer komunikatu: usuwa etykiete i sam timer.
+// Message timer: deletes the label and the timer itself.
 static void toastDone(lv_timer_t *t)
 {
   lv_obj_del((lv_obj_t *)t->user_data);
   lv_timer_del(t);
 }
 
+// Tworzy zielona etykiete na warstwie gornej i timer, ktory ja usunie.
+// Creates a green label on the top layer and a timer that will delete it.
 void ui_toast(const char *txt)
 {
   lv_obj_t *l = lv_label_create(lv_layer_top());
@@ -55,17 +65,20 @@ void ui_toast(const char *txt)
 }
 
 // =====================================================================
-// Lista katalogow i plikow
+// Lista katalogow i plikow / Folder and file list
 // =====================================================================
 static void listClicked(lv_event_t *e);
 
+// Ikona pliku na liscie: nuta dla MP3/AAC, plik dla FLAC/WAV.
+// File icon in the list: note for MP3/AAC, file for FLAC/WAV.
 static const char *fileSymbol(const String &n)
 {
   MediaFormat f = media_formatOf(n);
   return f == MEDIA_MP3 || f == MEDIA_AAC ? LV_SYMBOL_AUDIO : LV_SYMBOL_FILE;
 }
 
-// katalog zapisany w ustawieniach albo "/"
+// Katalog startowy: zapisany w ustawieniach (jesli istnieje) albo "/".
+// Start folder: the one saved in settings (if it exists) or "/".
 static String startDir()
 {
   String d = settings_dir();
@@ -73,7 +86,8 @@ static String startDir()
   return "/";
 }
 
-// zaznacz na liscie odtwarzany plik
+// Zaznacza na liscie (zielony tekst) odtwarzany plik i zapamietuje trackGen.
+// Marks the playing file in the list (green text) and remembers trackGen.
 static void markPlaying()
 {
   PlayerStatus s;
@@ -90,16 +104,22 @@ static void markPlaying()
   }
 }
 
+// Lista z napisem o braku karty.
+// List with the "no card" text.
 static void showNoCard()
 {
   dirEntries.clear();
   fileEntries.clear();
-  lv_label_set_text(lblPath, "Brak karty SD");
+  lv_label_set_text(lblPath, TXT_NO_SD_CARD);
   lv_obj_clean(ui_list);
-  lv_list_add_text(ui_list, "Włóż kartę SD (FAT32)");
+  lv_list_add_text(ui_list, TXT_INSERT_SD_CARD);
   nav_listReset();
 }
 
+// Pokazuje zawartosc katalogu: "..", podkatalogi, pliki audio; zaznacza odtwarzany plik
+// i ustawia kursor nawigacji na poczatku. Bez karty - showNoCard(), w trybie USB nic.
+// Shows the folder contents: "..", subfolders, audio files; marks the playing file
+// and puts the navigation cursor at the top. Without a card - showNoCard(), in USB mode nothing.
 static void showDir(const String &path)
 {
   if (usb_disk_active()) return;
@@ -114,7 +134,7 @@ static void showDir(const String &path)
   lv_obj_clean(ui_list);
   lv_obj_t *b;
   if (path != "/") {
-    b = lv_list_add_btn(ui_list, LV_SYMBOL_UP, ".. (w górę)");
+    b = lv_list_add_btn(ui_list, LV_SYMBOL_UP, TXT_DIR_UP);
     lv_obj_add_event_cb(b, listClicked, LV_EVENT_CLICKED, (void *)(intptr_t)-1);
   }
   for (size_t i = 0; i < dirEntries.size(); i++) {
@@ -126,7 +146,7 @@ static void showDir(const String &path)
     lv_obj_add_event_cb(b, listClicked, LV_EVENT_CLICKED, (void *)(intptr_t)(10000 + i));
   }
   if (dirEntries.empty() && fileEntries.empty()) {
-    lv_list_add_text(ui_list, "Brak katalogów i plików audio");
+    lv_list_add_text(ui_list, TXT_DIR_EMPTY);
   }
   // etykiety w liscie: przewijanie dlugich nazw
   uint32_t cnt = lv_obj_get_child_cnt(ui_list);
@@ -143,6 +163,10 @@ static void showDir(const String &path)
   nav_listReset();
 }
 
+// Klikniecie pozycji listy: -1 = katalog wyzej, <10000 = podkatalog, >=10000 = plik
+// (playlista = wszystkie pliki katalogu, start od kliknietego).
+// List item click: -1 = parent folder, <10000 = subfolder, >=10000 = file
+// (playlist = all files of the folder, starting at the clicked one).
 static void listClicked(lv_event_t *e)
 {
   int idx = (int)(intptr_t)lv_event_get_user_data(e);
@@ -159,13 +183,17 @@ static void listClicked(lv_event_t *e)
 }
 
 // =====================================================================
-// Panel sterowania
+// Panel sterowania / Control panel
 // =====================================================================
+// Przycisk panelu: komenda playera zapisana w user_data.
+// Panel button: player command stored in user_data.
 static void ctrlClicked(lv_event_t *e)
 {
   player_command((PlayerCmd)(intptr_t)lv_event_get_user_data(e));
 }
 
+// Suwak glosnosci: ustawia glosnosc w playerze i opis obok suwaka.
+// Volume slider: sets the player volume and the label next to the slider.
 static void volChanged(lv_event_t *e)
 {
   int v = lv_slider_get_value(lv_event_get_target(e));
@@ -173,28 +201,32 @@ static void volChanged(lv_event_t *e)
   lv_label_set_text_fmt(lblVol, LV_SYMBOL_VOLUME_MAX " %d", v);
 }
 
-// przycisk "Zapisz": glosnosc zawsze, katalog tylko przy wlozonej karcie
+// Przycisk "Zapisz": glosnosc zawsze, katalog tylko przy wlozonej karcie.
+// "Save" button: volume always, folder only with a card inserted.
 static void saveClicked(lv_event_t *e)
 {
   int vol = player_volume();
   settings_saveVolume(vol);
   if (source_present()) {
     settings_saveDir(currentDir);
-    Serial.printf("Zapisano: glosnosc %d, katalog %s\n", vol, currentDir.c_str());
-    ui_toast(LV_SYMBOL_OK " Zapisano głośność i katalog");
+    Serial.printf(LOG_SAVED_VOL_DIR, vol, currentDir.c_str());
+    ui_toast(LV_SYMBOL_OK " " TXT_SAVED_VOL_DIR);
   } else {
-    Serial.printf("Zapisano: glosnosc %d (bez katalogu - brak karty)\n", vol);
-    ui_toast(LV_SYMBOL_OK " Zapisano głośność (brak karty SD)");
+    Serial.printf(LOG_SAVED_VOL_NO_CARD, vol);
+    ui_toast(LV_SYMBOL_OK " " TXT_SAVED_VOL_NO_CARD);
   }
 }
 
 // =====================================================================
-// Tryb pendrive (nakladka)
+// Tryb pendrive (nakladka) / USB flash-drive mode (overlay)
 // =====================================================================
 static void usbLeave();
+// Przycisk "Zakoncz" na nakladce USB.
+// The "Finish" button on the USB overlay.
 static void usbExitClicked(lv_event_t *e) { usbLeave(); }
 
-// co USB_STATS_PERIOD_MS: ilosc danych i predkosc (Serial + ekran)
+// Timer co USB_STATS_PERIOD_MS: ilosc danych i predkosc (konsola + nakladka).
+// Timer every USB_STATS_PERIOD_MS: data amount and speed (console + overlay).
 static void usbStatsTick(lv_timer_t *t)
 {
   static uint32_t lastMs = 0, lastBytes = 0;
@@ -210,20 +242,24 @@ static void usbStatsTick(lv_timer_t *t)
   uint32_t kbs = lastMs ? (uint32_t)((uint64_t)(total - lastBytes) * 1000 / 1024 / (now - lastMs)) : 0;
   lastMs = now;
   lastBytes = total;
-  Serial.printf("USB: odczyt %u KB, zapis %u KB, %u KB/s\n", (unsigned)(rd / 1024), (unsigned)(wr / 1024), (unsigned)kbs);
+  Serial.printf(LOG_USB_STATS, (unsigned)(rd / 1024), (unsigned)(wr / 1024), (unsigned)kbs);
   if (usbStats)
-    lv_label_set_text_fmt(usbStats, "Odczyt %u MB, zapis %u MB, %u KB/s", (unsigned)(rd >> 20), (unsigned)(wr >> 20), (unsigned)kbs);
+    lv_label_set_text_fmt(usbStats, TXT_USB_STATS, (unsigned)(rd >> 20), (unsigned)(wr >> 20), (unsigned)kbs);
 }
 
+// Wejscie w tryb USB: usb_disk_enter(), potem ukrycie glownego ekranu (przewijane etykiety
+// wymuszalyby ciagle odswiezanie) i nakladka z opisem, licznikiem i przyciskiem "Zakoncz".
+// Entering USB mode: usb_disk_enter(), then hiding the main screen (scrolling labels
+// would force constant redraws) and an overlay with a description, counter and "Finish" button.
 static void usbEnter()
 {
   switch (usb_disk_enter()) {
-    case USB_ENTER_NO_CARD:    ui_toast(LV_SYMBOL_WARNING " Brak karty SD"); return;
-    case USB_ENTER_CARD_ERROR: ui_toast(LV_SYMBOL_WARNING " Błąd inicjalizacji karty"); return;
+    case USB_ENTER_NO_CARD:    ui_toast(LV_SYMBOL_WARNING " " TXT_NO_SD_CARD); return;
+    case USB_ENTER_CARD_ERROR: ui_toast(LV_SYMBOL_WARNING " " TXT_CARD_INIT_ERROR); return;
     case USB_ENTER_OK: break;
   }
   if (usbOverlay) return;
-  lv_label_set_text(lblNow, "Tryb USB");
+  lv_label_set_text(lblNow, TXT_USB_MODE);
 
   // ukryj glowny ekran: przewijane etykiety pod nakladka wymuszalyby ciagle odswiezanie
   lv_obj_add_flag(lv_scr_act(), LV_OBJ_FLAG_HIDDEN);
@@ -240,9 +276,7 @@ static void usbEnter()
   lv_obj_t *l = lv_label_create(usbOverlay);
   lv_obj_set_style_text_font(l, &font_pl_16, 0);
   lv_obj_set_style_text_color(l, lv_color_white(), 0);
-  lv_label_set_text(l, LV_SYMBOL_USB "  Tryb USB – nie wyjmuj karty\n"
-                       "Karta SD jest widoczna w komputerze jako dysk.\n"
-                       "Przed zakończeniem wysuń dysk w komputerze.");
+  lv_label_set_text(l, LV_SYMBOL_USB "  " TXT_USB_OVERLAY);
   lv_obj_align(l, LV_ALIGN_LEFT_MID, 10, -14);
 
   usbStats = lv_label_create(usbOverlay);
@@ -255,7 +289,7 @@ static void usbEnter()
   lv_obj_align(b, LV_ALIGN_RIGHT_MID, -10, 0);
   lv_obj_t *bl = lv_label_create(b);
   lv_obj_set_style_text_font(bl, &font_pl_16, 0);
-  lv_label_set_text(bl, LV_SYMBOL_CLOSE " Zakończ");
+  lv_label_set_text(bl, LV_SYMBOL_CLOSE " " TXT_USB_FINISH);
   lv_obj_center(bl);
   lv_obj_add_event_cb(b, usbExitClicked, LV_EVENT_CLICKED, NULL);
   nav_style(b);
@@ -264,6 +298,10 @@ static void usbEnter()
   nav_usbEntered();
 }
 
+// Wyjscie z trybu USB: usb_disk_exit(), usuniecie nakladki, powrot do biezacego katalogu
+// (albo startowego, jesli komputer go usunal).
+// Leaving USB mode: usb_disk_exit(), removing the overlay, back to the current folder
+// (or the start folder if the computer deleted it).
 static void usbLeave()
 {
   if (!usb_disk_active()) return;
@@ -275,16 +313,23 @@ static void usbLeave()
   usbExitBtn = NULL;
   nav_usbLeft();
   lv_obj_clear_flag(lv_scr_act(), LV_OBJ_FLAG_HIDDEN);
-  lv_label_set_text(lblNow, ok ? "Wybierz plik" : "Brak karty SD");
+  lv_label_set_text(lblNow, ok ? TXT_SELECT_FILE : TXT_NO_SD_CARD);
   showDir(dir);
   nav_highlight();   // przywroc podswietlenie w aktywnej strefie (lista albo panel)
 }
 
+// Przycisk USB w panelu.
+// USB button in the panel.
 static void usbClicked(lv_event_t *e) { usbEnter(); }
 
 // =====================================================================
 // Obsluga zdarzen (timer LVGL - wszystkie zmiany ekranu w watku LVGL)
+// Event handling (LVGL timer - all screen changes in the LVGL task)
 // =====================================================================
+// Zdarzenie playera: odczyt stanu i odswiezenie tylko tego, co sie zmienilo
+// (tekst, zaznaczenie na liscie, ikona play/pauza, linia z czasem).
+// Player event: reads the state and refreshes only what changed
+// (text, list mark, play/pause icon, time line).
 static void onPlayerEvent(EventType type)
 {
   PlayerStatus s;
@@ -313,6 +358,8 @@ static void onPlayerEvent(EventType type)
     lv_label_set_text_fmt(lblInfo, "%s  %u:%02u  %u Hz", s.format, (unsigned)(t / 60), (unsigned)(t % 60), (unsigned)s.sampleRate);
 }
 
+// Timer LVGL co UI_EVENT_PERIOD_MS: odbiera wszystkie zdarzenia z kolejki i rozdziela je.
+// LVGL timer every UI_EVENT_PERIOD_MS: receives all events from the queue and dispatches them.
 static void eventTimer(lv_timer_t *t)
 {
   AppEvent e;
@@ -329,12 +376,12 @@ static void eventTimer(lv_timer_t *t)
         break;
       case EV_CARD_INSERTED:
         if (ui_usbScreen()) break;
-        lv_label_set_text(lblNow, "Wybierz plik");
+        lv_label_set_text(lblNow, TXT_SELECT_FILE);
         showDir(startDir());
         break;
       case EV_CARD_REMOVED:
         if (ui_usbScreen()) break;
-        lv_label_set_text(lblNow, "Brak karty SD");
+        lv_label_set_text(lblNow, TXT_NO_SD_CARD);
         showNoCard();
         break;
       case EV_USB_EJECT:
@@ -345,8 +392,10 @@ static void eventTimer(lv_timer_t *t)
 }
 
 // =====================================================================
-// Budowa ekranu
+// Budowa ekranu / Screen layout
 // =====================================================================
+// Przycisk panelu z symbolem, dodany do nawigacji.
+// Panel button with a symbol, added to the navigation.
 static lv_obj_t *makeBtn(lv_obj_t *parent, const char *sym, lv_obj_t **lblOut = nullptr)
 {
   lv_obj_t *b = lv_btn_create(parent);
@@ -360,6 +409,8 @@ static lv_obj_t *makeBtn(lv_obj_t *parent, const char *sym, lv_obj_t **lblOut = 
   return b;
 }
 
+// Przycisk panelu wysylajacy komende do playera.
+// Panel button sending a command to the player.
 static lv_obj_t *makeCtrlBtn(lv_obj_t *parent, const char *sym, PlayerCmd cmd, lv_obj_t **lblOut = nullptr)
 {
   lv_obj_t *b = makeBtn(parent, sym, lblOut);
@@ -367,6 +418,8 @@ static lv_obj_t *makeCtrlBtn(lv_obj_t *parent, const char *sym, PlayerCmd cmd, l
   return b;
 }
 
+// Przezroczysta kolumna (flex) na pelna wysokosc.
+// Transparent full-height column (flex).
 static lv_obj_t *makeColumn(lv_obj_t *parent)
 {
   lv_obj_t *c = lv_obj_create(parent);
@@ -377,6 +430,8 @@ static lv_obj_t *makeColumn(lv_obj_t *parent)
   return c;
 }
 
+// Buduje ekran: lewa kolumna (sciezka + lista), prawa (tytul, czas, przyciski, glosnosc, USB).
+// Builds the screen: left column (path + list), right column (title, time, buttons, volume, USB).
 static void buildUi()
 {
   lv_obj_t *scr = lv_scr_act();
@@ -411,7 +466,7 @@ static void buildUi()
   lv_label_set_long_mode(lblNow, LV_LABEL_LONG_SCROLL_CIRCULAR);
   lv_obj_set_style_text_color(lblNow, lv_color_white(), 0);
   lv_obj_set_style_text_font(lblNow, &font_pl_16, 0);
-  lv_label_set_text(lblNow, "Wybierz plik");
+  lv_label_set_text(lblNow, TXT_SELECT_FILE);
 
   lblInfo = lv_label_create(right);
   lv_obj_set_width(lblInfo, lv_pct(100));
@@ -471,6 +526,8 @@ static void buildUi()
   nav_addPanel(bu);
 }
 
+// Style, ekran, pierwszy katalog, timer zdarzen.
+// Styles, screen, first folder, event timer.
 void ui_init()
 {
   nav_initStyles();

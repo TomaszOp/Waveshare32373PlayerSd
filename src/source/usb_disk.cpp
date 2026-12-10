@@ -1,3 +1,6 @@
+// Modul source / usb_disk - implementacja trybu pendrive (opis w usb_disk.h).
+// source module / usb_disk - USB flash-drive mode implementation (see usb_disk.h).
+
 #include <Arduino.h>
 #include <USB.h>
 #include <USBMSC.h>
@@ -7,6 +10,7 @@
 #include "source/sd_card.h"
 #include "app_config.h"
 #include "app_events.h"
+#include "lang/strings.h"
 
 static USBMSC msc;                          // globalny obiekt -> interfejs MSC w deskryptorze USB od startu
 static volatile bool usbMode = false;
@@ -15,6 +19,8 @@ static bool usbCardOk = false;
 static DMA_ATTR uint8_t usbDmaBuf[USB_MSC_BUF] __attribute__((aligned(4)));
 static volatile uint32_t usbBytesRd = 0, usbBytesWr = 0;
 
+// Stan trybu i liczniki transferu.
+// Mode state and transfer counters.
 bool usb_disk_active() { return usbMode; }
 
 void usb_disk_stats(uint32_t &rd, uint32_t &wr)
@@ -23,6 +29,10 @@ void usb_disk_stats(uint32_t &rd, uint32_t &wr)
   wr = usbBytesWr;
 }
 
+// Callback TinyUSB: komputer czyta sektory. Czyta z karty do bufora DMA porcjami po USB_MSC_BUF
+// i kopiuje do bufora USB. -1 = blad.
+// TinyUSB callback: the computer reads sectors. Reads from the card into the DMA buffer in USB_MSC_BUF
+// chunks and copies to the USB buffer. -1 = error.
 static int32_t mscRead(uint32_t lba, uint32_t offset, void *buffer, uint32_t bufsize)
 {
   if (!usbMode || !usbCardOk) return -1;
@@ -38,6 +48,8 @@ static int32_t mscRead(uint32_t lba, uint32_t offset, void *buffer, uint32_t buf
   return bufsize;
 }
 
+// Callback TinyUSB: komputer zapisuje sektory. Kopiuje do bufora DMA i zapisuje na karte. -1 = blad.
+// TinyUSB callback: the computer writes sectors. Copies to the DMA buffer and writes to the card. -1 = error.
 static int32_t mscWrite(uint32_t lba, uint32_t offset, uint8_t *buffer, uint32_t bufsize)
 {
   if (!usbMode || !usbCardOk) return -1;
@@ -53,14 +65,18 @@ static int32_t mscWrite(uint32_t lba, uint32_t offset, uint8_t *buffer, uint32_t
   return bufsize;
 }
 
-// "Wysun" w komputerze: start=0, load_eject=1. Wolane z watku TinyUSB -> tylko zdarzenie.
+// Callback TinyUSB: "Wysun" w komputerze (start=0, load_eject=1). Wolany z watku TinyUSB,
+// wiec tylko wysyla EV_USB_EJECT - reszta dzieje sie w UI.
+// TinyUSB callback: "Eject" on the computer (start=0, load_eject=1). Called from the TinyUSB task,
+// so it only posts EV_USB_EJECT - the rest happens in the UI.
 static bool mscStartStop(uint8_t power_condition, bool start, bool load_eject)
 {
   if (usbMode && load_eject && !start) events_post(EV_USB_EJECT);
   return true;
 }
 
-// karta przez sterownik sdmmc: 1-bit na pinach plytki, 40 MHz (jesli karta obsluguje high speed)
+// Inicjalizuje karte sterownikiem sdmmc: 1-bit na pinach plytki, 40 MHz, jesli karta obsluguje high speed.
+// Initializes the card with the sdmmc driver: 1-bit on the board pins, 40 MHz if the card supports high speed.
 static bool usbCardInit()
 {
   sdmmc_host_t host = SDMMC_HOST_DEFAULT();
@@ -77,10 +93,12 @@ static bool usbCardInit()
     sdmmc_host_deinit();
     return false;
   }
-  Serial.printf("USB: karta %u sektorow, zegar %d kHz\n", (unsigned)usbCard.csd.capacity, usbCard.real_freq_khz);
+  Serial.printf(LOG_USB_CARD, (unsigned)usbCard.csd.capacity, usbCard.real_freq_khz);
   return true;
 }
 
+// Nazwa urzadzenia, callbacki, zapis dozwolony, brak nosnika.
+// Device name, callbacks, writing allowed, no media.
 void usb_disk_init()
 {
   msc.vendorID(USB_MSC_VENDOR);
@@ -93,6 +111,10 @@ void usb_disk_init()
   msc.mediaPresent(false);
 }
 
+// Pod blokada: odmontowanie FATFS (player zamyka pliki), inicjalizacja karty sterownikiem sdmmc;
+// po bledzie ponowne montowanie. Potem nosnik MSC widoczny dla komputera.
+// Under the lock: unmount FATFS (player closes files), init the card with the sdmmc driver;
+// on error mount again. Then the MSC media becomes visible to the computer.
 UsbEnterResult usb_disk_enter()
 {
   if (usbMode) return USB_ENTER_OK;
@@ -115,6 +137,8 @@ UsbEnterResult usb_disk_enter()
   return USB_ENTER_OK;
 }
 
+// Ukrywa nosnik, czeka 50 ms na trwajace polecenie USB, zwalnia sterownik sdmmc i montuje FATFS.
+// Hides the media, waits 50 ms for a running USB command, releases the sdmmc driver and mounts FATFS.
 bool usb_disk_exit()
 {
   if (!usbMode) return source_present();
@@ -126,6 +150,6 @@ bool usb_disk_exit()
   usbCardOk = false;
   bool ok = source_mountLocked();     // montujemy od nowa - komputer mogl zmienic pliki
   source_unlock();
-  Serial.printf("Koniec trybu USB, karta %s\n", ok ? "OK" : "BRAK");
+  Serial.printf(LOG_USB_END, ok ? LOG_OK : LOG_MISSING);
   return ok;
 }

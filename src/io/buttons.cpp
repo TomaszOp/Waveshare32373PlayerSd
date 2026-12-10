@@ -1,8 +1,13 @@
+// Modul io - implementacja przyciskow (opis w buttons.h).
+// io module - button implementation (see buttons.h).
+
 #include <Arduino.h>
 #include "io/buttons.h"
 #include "app_config.h"
 #include "app_events.h"
 
+// Stan jednego przycisku: konfiguracja (pin, czasy, zdarzenia) i stan automatu rozpoznawania.
+// State of one button: configuration (pin, times, events) and the recognition state machine.
 struct BtnState {
   gpio_num_t pin;
   uint32_t longMs;          // przytrzymanie
@@ -17,8 +22,16 @@ struct BtnState {
   BtnEvt evClick, evDouble, evLong, evVeryLong;
 };
 
+// Wysyla rozpoznane zdarzenie przycisku do kolejki (EV_BUTTON).
+// Posts a recognized button event to the queue (EV_BUTTON).
 static void btnSend(BtnEvt e) { events_post(EV_BUTTON, e); }
 
+// Jeden krok automatu dla przycisku: eliminacja drgan, potem klik / dwuklik (po BTN_DOUBLE_MS
+// bez drugiego kliku) / przytrzymanie. BOOT: dlugie od razu po czasie; PWR: dlugie przy puszczeniu,
+// bardzo dlugie od razu po BTN_PWR_VERYLONG_MS.
+// One state machine step for a button: debounce, then click / double click (after BTN_DOUBLE_MS
+// without a second click) / long press. BOOT: long right after the time; PWR: long on release,
+// very long right after BTN_PWR_VERYLONG_MS.
 static void btnPoll(BtnState &b, uint32_t now)
 {
   bool r = gpio_get_level(b.pin) == 0;
@@ -56,6 +69,8 @@ static void btnPoll(BtnState &b, uint32_t now)
   }
 }
 
+// Watek przyciskow: konfiguruje oba automaty i co BTN_POLL_MS sprawdza oba przyciski.
+// Button task: sets up both state machines and checks both buttons every BTN_POLL_MS.
 static void btnTask(void *arg)
 {
   static BtnState boot, pwr;
@@ -76,6 +91,8 @@ static void btnTask(void *arg)
   }
 }
 
+// Piny jako wejscia z podciaganiem, start watku przyciskow.
+// Pins as inputs with pull-up, starts the button task.
 void buttons_init()
 {
   gpio_config_t io = {};

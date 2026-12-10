@@ -1,8 +1,12 @@
+// Modul source / sd_card - implementacja (opis w sd_card.h).
+// source module / sd_card - implementation (see sd_card.h).
+
 #include "source/sd_card.h"
 #include "source/usb_disk.h"
 #include "source/media_files.h"
 #include "app_config.h"
 #include "app_events.h"
+#include "lang/strings.h"
 #include <SD_MMC.h>
 #include <algorithm>
 
@@ -11,12 +15,16 @@ static volatile bool sdPresent = false;
 static volatile bool sdWaiting = false;
 static void (*unmountCb)() = NULL;
 
+// Blokada karty i proste odczyty stanu.
+// Card lock and simple state getters.
 void source_lock() { xSemaphoreTake(sdMutex, portMAX_DELAY); }
 void source_unlock() { xSemaphoreGive(sdMutex); }
 bool source_present() { return sdPresent; }
 bool source_waiting() { return sdWaiting; }
 void source_setUnmountCallback(void (*cb)()) { unmountCb = cb; }
 
+// Ustawia piny SD_MMC i montuje FATFS w trybie 1-bit; zapamietuje wynik w sdPresent.
+// Sets the SD_MMC pins and mounts FATFS in 1-bit mode; stores the result in sdPresent.
 bool source_mountLocked()
 {
   SD_MMC.setPins(SD_CLK_PIN, SD_CMD_PIN, SD_D0_PIN);
@@ -24,6 +32,8 @@ bool source_mountLocked()
   return sdPresent;
 }
 
+// Callback (player zamyka pliki), odmontowanie, sdPresent = false.
+// Callback (player closes files), unmount, sdPresent = false.
 void source_unmountLocked()
 {
   if (unmountCb) unmountCb();
@@ -31,11 +41,15 @@ void source_unmountLocked()
   sdPresent = false;
 }
 
+// Otwiera plik przez SD_MMC.
+// Opens a file through SD_MMC.
 File source_openFile(const String &path)
 {
   return SD_MMC.open(path);
 }
 
+// Sprawdza katalog bez brania blokady (wolajacy juz ja ma).
+// Checks a folder without taking the lock (the caller already has it).
 static bool dirExistsLocked(const String &path)
 {
   File d = SD_MMC.open(path);
@@ -44,6 +58,8 @@ static bool dirExistsLocked(const String &path)
   return ok;
 }
 
+// Bierze blokade i sprawdza katalog; w trybie USB albo bez karty zwraca false.
+// Takes the lock and checks the folder; returns false in USB mode or without a card.
 bool source_dirExists(const String &path)
 {
   if (!sdPresent || usb_disk_active()) return false;
@@ -53,6 +69,8 @@ bool source_dirExists(const String &path)
   return ok;
 }
 
+// Czyta katalog pod blokada, potem sortuje (juz bez blokady).
+// Reads the folder under the lock, then sorts (without the lock).
 bool source_listDir(const String &path, std::vector<String> &dirs, std::vector<String> &files)
 {
   dirs.clear();
@@ -80,6 +98,8 @@ bool source_listDir(const String &path, std::vector<String> &dirs, std::vector<S
   return ok;
 }
 
+// Mutex, wyciszenie logow sdmmc, pierwsze montowanie.
+// Mutex, silencing sdmmc logs, first mount.
 void source_init()
 {
   sdMutex = xSemaphoreCreateMutex();
@@ -94,10 +114,15 @@ void source_init()
   source_lock();
   source_mountLocked();
   source_unlock();
-  Serial.printf("Karta SD: %s\n", sdPresent ? "OK" : "BRAK");
+  Serial.printf(LOG_SD_STATUS, sdPresent ? LOG_OK : LOG_MISSING);
 }
 
-// brak pinu CD -> sprawdzanie programowe
+// Watek wykrywania karty (brak pinu CD). Co SD_DETECT_PERIOD_MS: przy karcie odczyt sektora 0
+// (cardType() nie zauwaza wyjecia), przy bledzie odmontowanie i EV_CARD_REMOVED; bez karty proba
+// montowania i EV_CARD_INSERTED. W trybie USB nic nie robi.
+// Card detection task (no CD pin). Every SD_DETECT_PERIOD_MS: with a card, reads sector 0
+// (cardType() does not notice removal), on error unmounts and posts EV_CARD_REMOVED; without a card
+// tries to mount and posts EV_CARD_INSERTED. Does nothing in USB mode.
 static void sdTask(void *arg)
 {
   static uint8_t sector[512];
@@ -114,7 +139,7 @@ static void sdTask(void *arg)
       if (!ok) source_unmountLocked();
       source_unlock();
       if (!ok) {
-        Serial.println("Karta SD wyjeta");
+        Serial.println(LOG_SD_REMOVED);
         events_post(EV_CARD_REMOVED);
       }
     } else {
@@ -123,13 +148,15 @@ static void sdTask(void *arg)
       bool ok = source_mountLocked();
       source_unlock();
       if (ok) {
-        Serial.println("Karta SD wlozona");
+        Serial.println(LOG_SD_INSERTED);
         events_post(EV_CARD_INSERTED);
       }
     }
   }
 }
 
+// Uruchamia watek sdTask.
+// Starts the sdTask task.
 void source_startDetect()
 {
   xTaskCreatePinnedToCore(sdTask, "sd_detect", SD_TASK_STACK, NULL, SD_TASK_PRIO, NULL, APP_CORE);

@@ -50,10 +50,15 @@ Format the SD card as **FAT32**.
 PlatformIO project, pioarduino platform 55.03.30 (Arduino-ESP32 3.3.0, ESP-IDF 5.5).
 
 ```bash
-pio run                 # build
+pio run                 # build (default: Polish)
 pio run -t upload       # upload
 pio device monitor      # serial console, 115200
 ```
+
+**Language** (screen and console texts) is chosen by the build environment:
+`waveshare_s3_lcd_349_pl` (Polish, default) or `waveshare_s3_lcd_349_en` (English), e.g.
+`pio run -e waveshare_s3_lcd_349_en -t upload`. In VS Code pick the environment in the PlatformIO
+status bar. All texts are in `src/lang/strings.h`.
 
 USB runs in TinyUSB mode (`ARDUINO_USB_MODE=0`); the `/dev/ttyACM*` port (ACM0 or ACM1) is
 provided by the program. PlatformIO resets the board into the bootloader by opening the port at
@@ -119,9 +124,6 @@ The program is split into modules: **player** (central), **source** (SD card, US
 **io** (buttons), **ui** (display + touch), **settings**, **board**, plus `app_config.h`
 (pins and constants) and `app_events` (event queue to the UI). The description of all files,
 module interfaces, dependencies, events and tasks is in [ARCHITEKTURA.md](ARCHITEKTURA.md#english).
-
-Folders `_old_*` are backups made during development (an earlier project for a different board
-and a firmware dump) – they are not used by the build and can be deleted.
 
 ### Configuration
 
@@ -216,10 +218,15 @@ Kartę SD należy sformatować jako **FAT32**.
 Projekt PlatformIO, platforma pioarduino 55.03.30 (Arduino-ESP32 3.3.0, ESP-IDF 5.5).
 
 ```bash
-pio run                 # kompilacja
+pio run                 # kompilacja (domyślnie po polsku)
 pio run -t upload       # wgranie
 pio device monitor      # konsola, 115200
 ```
+
+**Język** napisów (ekran i konsola) wybiera środowisko kompilacji:
+`waveshare_s3_lcd_349_pl` (polski, domyślny) albo `waveshare_s3_lcd_349_en` (angielski), np.
+`pio run -e waveshare_s3_lcd_349_en -t upload`. W VS Code środowisko wybiera się na pasku
+PlatformIO. Wszystkie napisy są w `src/lang/strings.h`.
 
 USB działa w trybie TinyUSB (`ARDUINO_USB_MODE=0`), port `/dev/ttyACM*` (ACM0 lub ACM1) jest
 realizowany przez program. PlatformIO resetuje płytkę do bootloadera, otwierając port z
@@ -285,9 +292,6 @@ Program jest podzielony na moduły: **player** (centralny), **source** (karta SD
 **io** (przyciski), **ui** (ekran + dotyk), **settings** (ustawienia), **board** (sprzęt),
 a do tego `app_config.h` (piny i stałe) i `app_events` (kolejka zdarzeń do UI). Opis wszystkich
 plików, interfejsów modułów, zależności, zdarzeń i wątków jest w [ARCHITEKTURA.md](ARCHITEKTURA.md#polski).
-
-Katalogi `_old_*` to kopie zapasowe z czasu tworzenia projektu (wcześniejszy projekt dla innej
-płytki i zrzut firmware) – nie biorą udziału w kompilacji i można je usunąć.
 
 ### Konfiguracja
 
