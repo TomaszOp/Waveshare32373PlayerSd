@@ -167,7 +167,6 @@ See [ARCHITEKTURA.md](ARCHITEKTURA.md#english).
 
 ---
 
-<a id="polski"></a>
 
 ## Polski
 
