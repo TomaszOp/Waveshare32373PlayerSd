@@ -32,14 +32,12 @@ folder browsing, MP3/AAC/FLAC/WAV, saved settings and a USB flash-drive mode.
 
 ### Hardware
 
-| Part | Connection |
-|---|---|
-| AXS15231B display 172×640, QSPI (used as 640×172, software rotation) | CS 9, CLK 10, D0–D3 11–14, TE 21, backlight GPIO42 (**active low**) + BL_EN on the expander |
-| Touch | I2C SDA 17, SCL 18 (address 0x3B) |
-| TCA9554 I/O expander | I2C SDA 47, SCL 48 – LCD reset, BL_EN, SYS_EN (battery power hold), NS_MODE (amplifier) |
-| ES8311 codec (output) / ES7210 (microphones) | I2S MCLK 7, BCLK 15, WS 46, DOUT 45, DIN 6 |
-| microSD card | SDMMC 1-bit: CLK 41, CMD 39, D0 40 (no D1/D2, no card-detect pin) |
-| USB-C | ESP32-S3 native USB (TinyUSB: CDC + MSC) |
+- **AXS15231B display 172×640, QSPI (used as 640×172, software rotation)**: CS 9, CLK 10, D0–D3 11–14, TE 21, backlight GPIO42 (**active low**) + BL_EN on the expander
+- **Touch**: I2C SDA 17, SCL 18 (address 0x3B)
+- **TCA9554 I/O expander**: I2C SDA 47, SCL 48 – LCD reset, BL_EN, SYS_EN (battery power hold), NS_MODE (amplifier)
+- **ES8311 codec (output) / ES7210 (microphones)**: I2S MCLK 7, BCLK 15, WS 46, DOUT 45, DIN 6
+- **microSD card**: SDMMC 1-bit: CLK 41, CMD 39, D0 40 (no D1/D2, no card-detect pin)
+- **USB-C**: ESP32-S3 native USB (TinyUSB: CDC + MSC)
 
 Format the SD card as **FAT32**.
 
@@ -88,15 +86,27 @@ Everything available by touch can also be done with the two side buttons, **BOOT
 (darker, slightly wider); the selected control has a yellow frame. The file being played is shown in green. The list scrolls
 to the selection automatically. Touch keeps working at the same time.
 
-| Button | LIST | CONTROLS |
-|---|---|---|
-| BOOT click | next item (down) | next control |
-| PWR click | previous item (up) | previous control |
-| BOOT double click | switch to CONTROLS ("Kontrolki") | switch to LIST ("Lista") |
-| PWR double click | jump to the top of the list | jump to the first control |
-| BOOT hold (~0.7 s) | playing → stop; otherwise play file / enter folder | press the control; on the volume slider: enter / leave editing |
-| PWR hold (1–3 s, on release) | playing → stop; otherwise play file / enter folder (list selection) | same |
-| PWR hold > 3 s | power off on battery (SYS_EN off, as in the Waveshare firmware); on USB power a message is shown | same |
+- **BOOT click**
+  - LIST: next item (down)
+  - CONTROLS: next control
+- **PWR click**
+  - LIST: previous item (up)
+  - CONTROLS: previous control
+- **BOOT double click**
+  - LIST: switch to CONTROLS ("Kontrolki")
+  - CONTROLS: switch to LIST ("Lista")
+- **PWR double click**
+  - LIST: jump to the top of the list
+  - CONTROLS: jump to the first control
+- **BOOT hold (~0.7 s)**
+  - LIST: playing → stop; otherwise play file / enter folder
+  - CONTROLS: press the control; on the volume slider: enter / leave editing
+- **PWR hold (1–3 s, on release)**
+  - LIST: playing → stop; otherwise play file / enter folder (list selection)
+  - CONTROLS: same
+- **PWR hold > 3 s**
+  - LIST: power off on battery (SYS_EN off, as in the Waveshare firmware); on USB power a message is shown
+  - CONTROLS: same
 
 Volume editing (green frame on the slider): BOOT click = +5, PWR click = −5, BOOT hold = end of
 editing (a double click also ends it). In USB mode only "Zakończ" is selectable; BOOT hold or
@@ -167,7 +177,6 @@ See [ARCHITEKTURA.md](ARCHITEKTURA.md#english).
 
 ---
 
-
 ## Polski
 
 Prosty odtwarzacz muzyki z karty microSD z dotykowym interfejsem (LVGL 8) dla płytki
@@ -199,14 +208,12 @@ katalogów, MP3/AAC/FLAC/WAV, zapis ustawień i tryb pendrive USB.
 
 ### Sprzęt
 
-| Element | Podłączenie |
-|---|---|
-| Ekran AXS15231B 172×640, QSPI (używany jako 640×172, obrót programowy) | CS 9, CLK 10, D0–D3 11–14, TE 21, podświetlenie GPIO42 (**aktywne stanem niskim**) + BL_EN na ekspanderze |
-| Dotyk | I2C SDA 17, SCL 18 (adres 0x3B) |
-| Ekspander TCA9554 | I2C SDA 47, SCL 48 – reset LCD, BL_EN, SYS_EN (podtrzymanie zasilania), NS_MODE (wzmacniacz) |
-| Kodek ES8311 (wyjście) / ES7210 (mikrofony) | I2S MCLK 7, BCLK 15, WS 46, DOUT 45, DIN 6 |
-| Karta microSD | SDMMC 1-bit: CLK 41, CMD 39, D0 40 (brak D1/D2 i pinu detekcji) |
-| USB-C | natywny USB ESP32-S3 (TinyUSB: CDC + MSC) |
+- **Ekran AXS15231B 172×640, QSPI (używany jako 640×172, obrót programowy)**: CS 9, CLK 10, D0–D3 11–14, TE 21, podświetlenie GPIO42 (**aktywne stanem niskim**) + BL_EN na ekspanderze
+- **Dotyk**: I2C SDA 17, SCL 18 (adres 0x3B)
+- **Ekspander TCA9554**: I2C SDA 47, SCL 48 – reset LCD, BL_EN, SYS_EN (podtrzymanie zasilania), NS_MODE (wzmacniacz)
+- **Kodek ES8311 (wyjście) / ES7210 (mikrofony)**: I2S MCLK 7, BCLK 15, WS 46, DOUT 45, DIN 6
+- **Karta microSD**: SDMMC 1-bit: CLK 41, CMD 39, D0 40 (brak D1/D2 i pinu detekcji)
+- **USB-C**: natywny USB ESP32-S3 (TinyUSB: CDC + MSC)
 
 Kartę SD należy sformatować jako **FAT32**.
 
@@ -255,15 +262,27 @@ Wszystko, co da się zrobić dotykiem, można też zrobić dwoma przyciskami na 
 naciśnięty dotykiem (przyciemniona, lekko poszerzona), zaznaczona kontrolka ma żółtą ramkę. Odtwarzany plik jest wyświetlany na zielono. Lista sama
 przewija się do zaznaczenia. Dotyk działa równolegle.
 
-| Przycisk | LISTA | KONTROLKI |
-|---|---|---|
-| BOOT kliknięcie | następna pozycja (w dół) | następna kontrolka |
-| PWR kliknięcie | poprzednia pozycja (w górę) | poprzednia kontrolka |
-| BOOT dwuklik | przejście do KONTROLEK („Kontrolki”) | przejście do LISTY („Lista”) |
-| PWR dwuklik | skok na górę listy | pierwsza kontrolka |
-| BOOT przytrzymanie (~0,7 s) | gra → stop; nie gra → odtwórz plik / wejdź do katalogu | naciśnięcie kontrolki; na suwaku: wejście / wyjście z edycji |
-| PWR przytrzymanie (1–3 s, przy puszczeniu) | gra → stop; nie gra → odtwórz plik / wejdź do katalogu (zaznaczenie z listy) | tak samo |
-| PWR przytrzymanie > 3 s | wyłączenie przy zasilaniu z akumulatora (SYS_EN, jak w firmware Waveshare); przy zasilaniu z USB tylko komunikat | tak samo |
+- **BOOT kliknięcie**
+  - LISTA: następna pozycja (w dół)
+  - KONTROLKI: następna kontrolka
+- **PWR kliknięcie**
+  - LISTA: poprzednia pozycja (w górę)
+  - KONTROLKI: poprzednia kontrolka
+- **BOOT dwuklik**
+  - LISTA: przejście do KONTROLEK („Kontrolki”)
+  - KONTROLKI: przejście do LISTY („Lista”)
+- **PWR dwuklik**
+  - LISTA: skok na górę listy
+  - KONTROLKI: pierwsza kontrolka
+- **BOOT przytrzymanie (~0,7 s)**
+  - LISTA: gra → stop; nie gra → odtwórz plik / wejdź do katalogu
+  - KONTROLKI: naciśnięcie kontrolki; na suwaku: wejście / wyjście z edycji
+- **PWR przytrzymanie (1–3 s, przy puszczeniu)**
+  - LISTA: gra → stop; nie gra → odtwórz plik / wejdź do katalogu (zaznaczenie z listy)
+  - KONTROLKI: tak samo
+- **PWR przytrzymanie > 3 s**
+  - LISTA: wyłączenie przy zasilaniu z akumulatora (SYS_EN, jak w firmware Waveshare); przy zasilaniu z USB tylko komunikat
+  - KONTROLKI: tak samo
 
 Edycja głośności (zielona ramka na suwaku): BOOT kliknięcie = +5, PWR kliknięcie = −5, BOOT
 przytrzymanie = koniec edycji (dwuklik też ją kończy). W trybie USB jedynym elementem do wyboru
