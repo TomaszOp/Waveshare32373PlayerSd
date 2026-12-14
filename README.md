@@ -334,3 +334,4 @@ Zobacz [ARCHITEKTURA.md](ARCHITEKTURA.md#polski).
 - `dr_flac`, `dr_wav` – mackron/dr_libs, public domain / MIT-0.
 - Czcionka Montserrat – SIL Open Font License 1.1; ikony Font Awesome 5 – SIL OFL 1.1
   (obie z repozytorium LVGL).
+
